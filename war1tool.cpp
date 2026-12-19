@@ -1592,14 +1592,11 @@ int ConvertFLCFrameChunk(flcfile *file, unsigned char* buf)
 **  Convert pngs using ffmpeg2theora.
 */
 void EncodeFLC(flcfile *file, const char *iflc, int speed, int stillImage, int uncompressed) {
-	char *flc;
-	int cmdlen;
-	char *cmd;
 	static const char *encoder = NULL;
 
-	flc = strdup(iflc);
-	for (size_t i = 0; i < strlen(flc); i++) {
-		flc[i] = tolower(flc[i]);
+	std::string flc(iflc);
+	for (char &c : flc) {
+		c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
 	}
 	
 	if (encoder == NULL) {
@@ -1644,31 +1641,17 @@ void EncodeFLC(flcfile *file, const char *iflc, int speed, int stillImage, int u
 		fs::remove(last_png);
 	}
 
-	const char *to_video;
 	fs::path output = fs::path(Dir) / VIDEO_PATH / flc;
-	if (uncompressed) {
-		to_video =
-			"%s -y -r %d -i \"%s-%%04d.png\" -codec:v huffyuv "
-			"-vf scale=640:-1 \"%s\"";
-		output.replace_extension(".avi");
-	} else {
-		to_video =
-			"%s -y -r %d -i \"%s-%%04d.png\" -codec:v libtheora "
-			"-qscale:v 31 -codec:a libvorbis -qscale:a 15 -pix_fmt yuv420p -vb 4000k "
-			"-vf scale=640:-1 \"%s\"";
-		output.replace_extension(".ogv");
-	}
+	output.replace_extension(uncompressed ? ".avi" : ".ogv");
 	fs::create_directories(output.parent_path());
 
-	cmdlen = strlen(to_video) + 1 /*fps*/ + strlen(encoder) + strlen(Dir) + strlen(flc) +
-		strlen(VIDEO_PATH) + output.string().size();
-	cmd = (char *)calloc(strlen(to_video) + strlen(encoder) + strlen(Dir) + strlen(flc) +
-						 output.string().size(),
-						 sizeof(char));
-	snprintf(cmd, cmdlen, to_video, encoder, speed, file->FLCFile, output.string().c_str());
-	printf("%s\n", cmd);
-	system(cmd);
-	free(cmd);
+	std::string cmd = std::string(encoder) + " -y -r " + std::to_string(speed) +
+		" -i \"" + file->FLCFile + "-%04d.png\" -codec:v ";
+	cmd += uncompressed ? "huffyuv" :
+		"libtheora -qscale:v 31 -codec:a libvorbis -qscale:a 15 -pix_fmt yuv420p -vb 4000k";
+	cmd += " -vf scale=640:-1 \"" + output.string() + "\"";
+	printf("%s\n", cmd.c_str());
+	system(cmd.c_str());
 
 	// keep the first frame as png
 	if (stillImage > 0) {
